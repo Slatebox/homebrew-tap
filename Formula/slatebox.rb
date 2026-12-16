@@ -5,7 +5,7 @@ class Slatebox < Formula
   version "0.1.0"
   sha256 "a7ca3a990eaf730c964c0ba369b8956d8ce233ed7ecf5993c25551db2af16d47"
   license "MIT"
-  revision 1
+  revision 2
 
   depends_on "node" => :build
   depends_on :macos
@@ -32,13 +32,24 @@ class Slatebox < Formula
     SH
   end
 
-  def post_install
-    archive = prefix/"Slatebox.tar"
-    return unless archive.exist?
+  if respond_to?(:post_install_steps)
+    post_install_steps do
+      if_path_exists "Slatebox.tar", base: :prefix do
+        run "/usr/bin/tar", args: ["-xf", "Slatebox.tar"], chdir: "{{prefix}}"
+        run "/usr/bin/codesign", args: ["--verify", "--deep", "--strict", "Slatebox.app"], chdir: "{{prefix}}"
+        remove "Slatebox.tar", base: :prefix
+      end
+    end
+  else
+    # Homebrew releases before the declarative post-install API.
+    def post_install
+      archive = prefix/"Slatebox.tar"
+      return unless archive.exist?
 
-    system "/usr/bin/tar", "-xf", archive, "-C", prefix
-    system "/usr/bin/codesign", "--verify", "--deep", "--strict", prefix/"Slatebox.app"
-    archive.unlink
+      system "/usr/bin/tar", "-xf", archive, "-C", prefix
+      system "/usr/bin/codesign", "--verify", "--deep", "--strict", prefix/"Slatebox.app"
+      archive.unlink
+    end
   end
 
   def caveats
