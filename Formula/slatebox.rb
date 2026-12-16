@@ -5,21 +5,23 @@ class Slatebox < Formula
   version "0.1.0"
   sha256 "a7ca3a990eaf730c964c0ba369b8956d8ce233ed7ecf5993c25551db2af16d47"
   license "MIT"
+  revision 1
 
   depends_on "node" => :build
   depends_on :macos
 
   # npm ci reads the bundled lockfile. Electron Packager fetches the pinned runtime.
   allow_network_access! :build
-  preserve_rpath
-  skip_clean "Slatebox.app"
 
   def install
     cd "client" do
       system "npm", "ci", "--ignore-scripts", "--include=dev", "--workspaces=false", "--no-audit", "--no-fund"
       system "node", "build.mjs"
     end
-    prefix.install Dir["dist/Slatebox-darwin-*/Slatebox.app"].fetch(0)
+    # Keep the signed bundle intact while Homebrew relocates standalone dylibs.
+    bundle = Dir["dist/Slatebox-darwin-*/Slatebox.app"].fetch(0)
+    prefix.mkpath
+    system "/usr/bin/tar", "-cf", prefix/"Slatebox.tar", "-C", File.dirname(bundle), "Slatebox.app"
     (bin/"slatebox-desktop").write <<~SH
       #!/bin/bash
       if [ "$1" = "--version" ]; then
@@ -28,6 +30,15 @@ class Slatebox < Formula
       fi
       exec /usr/bin/open "#{opt_prefix}/Slatebox.app"
     SH
+  end
+
+  def post_install
+    archive = prefix/"Slatebox.tar"
+    return unless archive.exist?
+
+    system "/usr/bin/tar", "-xf", archive, "-C", prefix
+    system "/usr/bin/codesign", "--verify", "--deep", "--strict", prefix/"Slatebox.app"
+    archive.unlink
   end
 
   def caveats
